@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Visitor pass",
+  "description": "تصريح زائر",
+  "type": "object",
+  "properties": {
+    "visitor": {
+      "title": "Visitor", "description": "الزائر", "type": "string",
+      "pattern": "^.*\\S.*$"
+    }
+  },
+  "additionalProperties": false
+}

@@ -254,7 +254,7 @@ export function Studio({ start }: { start: Lang }) {
             </p>
             <div className="pads" role="radiogroup" aria-label={t('Form', 'النموذج')}>
               {desk.pads.map((one, i) => (
-                <label key={i}>
+                <label key={one.id}>
                   <input
                     type="radio"
                     name="pad"

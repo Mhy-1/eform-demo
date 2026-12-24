@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { expect, test as base, type Download, type Page } from '@playwright/test';
+import { expect, test as base, type Download, type Locator, type Page } from '@playwright/test';
 
 /** Every test also fails on anything the page complains about. */
 const test = base.extend<{ quiet: undefined }>({
@@ -24,6 +24,19 @@ const textOf = async (download: Download) => readFile((await download.path())!, 
 async function save(page: Page, name: string) {
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name, exact: true }).click()]);
   return { name: download.suggestedFilename(), text: await textOf(download) };
+}
+/** A finger that comes down on something and then scrolls the page, which the browser reports as a cancelled touch. */
+async function scrollFrom(page: Page, from: Locator) {
+  const at = (await from.boundingBox())!;
+  const touch = await page.context().newCDPSession(page);
+  const finger = (type: 'touchStart' | 'touchMove' | 'touchEnd', dy = 0) =>
+    touch.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: type === 'touchEnd' ? [] : [{ x: at.x + 40, y: at.y + 12 + dy }],
+    });
+  await finger('touchStart');
+  for (let dy = -10; dy >= -120; dy -= 10) await finger('touchMove', dy);
+  await finger('touchEnd');
 }
 async function complete(page: Page) {
   await row(page, 6).getByRole('radio', { name: 'No' }).check();
@@ -90,16 +103,7 @@ test.describe('with motion', () => {
     await page.touchscreen.tap(4, 4);
     await complete(page);
     await page.evaluate(() => window.scrollTo(0, 0));
-    const at = (await page.locator('.tearHere').boundingBox())!;
-    const touch = await context.newCDPSession(page);
-    const finger = (type: 'touchStart' | 'touchMove' | 'touchEnd', dy = 0) =>
-      touch.send('Input.dispatchTouchEvent', {
-        type,
-        touchPoints: type === 'touchEnd' ? [] : [{ x: at.x + 40, y: at.y + 12 + dy }],
-      });
-    await finger('touchStart');
-    for (let dy = -10; dy >= -120; dy -= 10) await finger('touchMove', dy);
-    await finger('touchEnd');
+    await scrollFrom(page, page.locator('.tearHere'));
     await page.waitForTimeout(1200);
     await expect(page.locator('.tear')).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Write it once.' })).toBeAttached();
@@ -395,6 +399,58 @@ test.describe('without motion', () => {
     await expect(row(page, 4).getByRole('textbox')).toHaveValue('0501234567');
     await page.locator('.pads input').nth(0).check();
     await expect(row(page, 9).getByRole('textbox')).toHaveValue('Huda Salem');
+  });
+
+  test('two tabs that change one sheet in turn agree, and stop writing', async ({ context }) => {
+    await context.addInitScript(() => {
+      const { setItem } = Storage.prototype;
+      Storage.prototype.setItem = function (this: Storage, ...given: [string, string]) {
+        document.documentElement.dataset.writes = String(Number(document.documentElement.dataset.writes ?? 0) + 1);
+        setItem.apply(this, given);
+      };
+    });
+    const [one, two] = [await context.newPage(), await context.newPage()];
+    await one.goto('/');
+    await two.goto('/');
+    await complete(one);
+    await one.getByRole('button', { name: 'Tear off' }).click();
+    await two.getByRole('button', { name: 'Next sheet, 000483' }).click();
+    await two.waitForTimeout(1200);
+    const writes = () => Promise.all([one, two].map((tab) => tab.locator('html').getAttribute('data-writes')));
+    const before = await writes();
+    for (const tab of [one, two]) await expect(white(tab).locator('.number')).toHaveText('000483');
+    await two.waitForTimeout(1200);
+    expect(await writes(), 'nobody changed anything, so nobody writes').toEqual(before);
+
+    const form = await readFile(new URL('../../tests/e2e/plain-form.json', import.meta.url), 'utf8');
+    await one
+      .locator('input[type="file"]')
+      .setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from(form) });
+    await two.locator('.pads input').nth(3).check();
+    await row(two, 1).getByRole('textbox').fill('Written in the second tab');
+    await expect(row(one, 1).getByRole('textbox')).toHaveValue('Written in the second tab');
+    await two.waitForTimeout(800);
+    for (const tab of [one, two]) await expect(tab.locator('.pads label')).toHaveCount(4);
+  });
+
+  test('a scroll that starts on the perforation tears nothing without motion either', async ({ browser, baseURL }) => {
+    const context = await browser.newContext({
+      baseURL: baseURL!,
+      viewport: { width: 390, height: 844 },
+      isMobile: true,
+      hasTouch: true,
+      reducedMotion: 'reduce',
+    });
+    const page = await context.newPage();
+    await page.goto('/');
+    await complete(page);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await scrollFrom(page, page.locator('.tearHere'));
+    await expect(page.getByRole('heading', { name: 'Write it once.' })).toBeAttached();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.locator('.tearHere').tap();
+    await expect(page.getByRole('heading', { name: 'Written once. Three copies.' })).toBeVisible();
+    await context.close();
   });
 
   test('the ink lands under the pointer at every width', async ({ page }) => {

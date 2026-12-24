@@ -1,5 +1,6 @@
 import { useEffect, useReducer, useRef, useState, type Dispatch } from 'react';
-import { blend, deskReducer, freshDesk, packDesk, unpackDesk, type Act, type Desk } from './desk';
+import { deskReducer, freshDesk, type Act, type Desk } from './desk';
+import { readShelf, stored } from './shelf';
 import type { Lang } from './text';
 
 const shelf = 'triplicate:1';
@@ -15,75 +16,67 @@ function read(key: string): string | null {
     return null;
   }
 }
-/** False when there is no storage. The desk then lasts as long as the page does. */
-function write(key: string, text: string): boolean {
+function write(key: string, text: string) {
   try {
     localStorage.setItem(key, text);
-    return true;
   } catch {
-    return false;
+    // Without storage the desk lasts as long as the page does.
   }
 }
 
-function stored(lang: Lang): Desk | null {
-  const at = read(marker);
-  const desk = unpackDesk(read(shelf), lang) ?? (at === null ? null : freshDesk(lang));
-  return desk && { ...desk, at: desk.pads[Number(at)] ? Number(at) : 0 };
+const newTab = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+
+function firstDesk(lang: Lang): Desk {
+  const desk = deskReducer(freshDesk(lang, newTab()), { do: 'take', news: readShelf(read(shelf), lang) });
+  const open = read(marker);
+  return {
+    ...desk,
+    at: Math.max(
+      0,
+      desk.pads.findIndex(({ id }) => id === open),
+    ),
+  };
 }
 
 /**
- * The desk, kept in the browser and shared by its tabs. A tab stores only what was changed in it, and takes in what was
- * changed in another as it happens, or when it comes back from having been frozen.
+ * The desk, kept in the browser and shared by its tabs. A tab stores what is newer in it than in storage, and takes in
+ * what is newer there: when another tab writes, after writing itself, and when it comes back from having been frozen.
  */
 export function useDesk(lang: Lang): [Desk, Dispatch<Act>] {
-  const [found] = useState(() => stored(lang));
-  const [desk, act] = useReducer(deskReducer, lang, (first) => found ?? freshDesk(first));
-  /** What this tab knows to be in storage, or would find there if nobody had changed anything. */
-  const seen = useRef<string | null>(null);
+  const [first] = useState(() => read(shelf) === null && read(marker) === null);
+  const [desk, act] = useReducer(deskReducer, lang, firstDesk);
 
   useEffect(() => {
-    const mine = packDesk(desk);
-    const known = (seen.current ??= mine);
-    const take = (text: string) => {
-      const next = unpackDesk(text, lang);
-      if (next) act({ do: 'take', desk: next });
-    };
-    let kept = mine === known;
+    const hear = (text: string | null) => text && act({ do: 'take', news: readShelf(text, lang) });
     const keep = () => {
-      if (kept) return;
-      const text = blend(known, mine, read(shelf));
-      kept = write(shelf, text);
-      if (!kept) return;
-      seen.current = text;
-      if (text !== mine) take(text);
+      const text = stored(read(shelf), desk);
+      if (text === null) return;
+      write(shelf, text);
+      hear(text);
     };
-    const hear = (text: string | null) => {
-      if (!text || text === seen.current) return;
-      seen.current = text;
-      take(blend(known, mine, text));
-    };
-    const stored = (e: StorageEvent) => e.key === shelf && hear(e.newValue);
+    const told = (e: StorageEvent) => e.key === shelf && hear(e.newValue);
     const thawed = (e: PageTransitionEvent) => e.persisted && hear(read(shelf));
 
     const soon = setTimeout(keep, 250);
     window.addEventListener('pagehide', keep);
-    window.addEventListener('storage', stored);
+    window.addEventListener('storage', told);
     window.addEventListener('pageshow', thawed);
     return () => {
       clearTimeout(soon);
       window.removeEventListener('pagehide', keep);
-      window.removeEventListener('storage', stored);
+      window.removeEventListener('storage', told);
       window.removeEventListener('pageshow', thawed);
     };
   }, [desk, lang]);
 
-  const opened = useRef(desk.at);
+  const open = desk.pads[desk.at]!.id;
+  const opened = useRef(open);
   useEffect(() => {
-    if (opened.current !== desk.at) write(marker, String(desk.at));
-    opened.current = desk.at;
-  }, [desk.at]);
+    if (opened.current !== open) write(marker, open);
+    opened.current = open;
+  }, [open]);
 
-  useFirstWriting(!found, desk, act);
+  useFirstWriting(first, desk, act);
   return [desk, act];
 }
 

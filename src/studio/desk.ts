@@ -1,13 +1,25 @@
-import { shown, type Answer, type Answers } from '../form/answers';
+import type { Answer, Answers } from '../form/answers';
 import { draftOf, edit, redo, settle, undo, type Draft, type Edit } from '../form/build';
 import type { FormDefinition } from '../form/model';
-import { printJson } from '../form/print';
-import { breaks, isRecord, shared } from '../form/rules';
 import { samples } from '../form/samples';
-import { openSchema, toJsonSchema } from '../form/schema';
 import type { Lang } from './text';
 
-export interface Pad {
+/**
+ * Which change to a pad came last. Every change gets a revision above all that its tab has ever seen, and the higher one
+ * wins. The tab's name settles a tie, so every tab comes to the same answer, in whatever order it hears of the changes.
+ */
+export interface Stamp {
+  readonly id: string;
+  /** 0 until somebody changes the pad. */
+  readonly rev: number;
+  readonly by: string;
+}
+export const newer = (one: Stamp, other: Stamp | undefined) =>
+  !other || one.rev > other.rev || (one.rev === other.rev && one.by > other.by);
+
+export interface Pad extends Stamp {
+  /** The revision it was laid down with, which keeps the pads in one order everywhere. */
+  readonly born: number;
   readonly draft: Draft;
   readonly answers: Answers;
   readonly number: number;
@@ -24,7 +36,19 @@ export interface Pad {
 
 export interface Desk {
   readonly pads: readonly Pad[];
+  /** Pads that were taken off. They are remembered, or another tab would bring them back. */
+  readonly gone: readonly Stamp[];
   readonly at: number;
+  /** The highest revision this tab has seen. */
+  readonly clock: number;
+  readonly tab: string;
+}
+
+/** What was found in storage. `highest` counts pads that could not be read as well. */
+export interface News {
+  readonly pads: readonly Pad[];
+  readonly gone: readonly Stamp[];
+  readonly highest: number;
 }
 
 export type Act =
@@ -38,16 +62,21 @@ export type Act =
   | { readonly do: 'settle' | 'undo' | 'redo' }
   | { readonly do: 'open'; readonly form: FormDefinition }
   | { readonly do: 'speak'; readonly lang: Lang }
+  /** Lays the pads of another desk in the place of all that is here. */
   | { readonly do: 'put'; readonly desk: Desk }
   /** Another tab has stored something. */
-  | { readonly do: 'take'; readonly desk: Desk };
+  | { readonly do: 'take'; readonly news: News };
 
 export const most = 6;
-const blank = { answers: {}, left: [], tried: false, torn: false, sample: false, untouched: false } as const;
+export const blank = { answers: {}, left: [], tried: false, torn: false, sample: false, untouched: false } as const;
 
-const samplePads = (lang: Lang): Pad[] =>
-  samples(lang).map(({ form, answers, number }) => ({
+export const samplePads = (lang: Lang): Pad[] =>
+  samples(lang).map(({ form, answers, number }, i) => ({
     ...blank,
+    id: `s${i}`,
+    rev: 0,
+    by: '',
+    born: 0,
     draft: draftOf(form),
     answers,
     number,
@@ -55,29 +84,54 @@ const samplePads = (lang: Lang): Pad[] =>
     untouched: true,
   }));
 
-export const freshDesk = (lang: Lang): Desk => ({ pads: samplePads(lang), at: 0 });
+export const freshDesk = (lang: Lang, tab = 'a'): Desk => ({ pads: samplePads(lang), gone: [], at: 0, clock: 0, tab });
+
+const byAge = (one: Pad, other: Pad) => one.born - other.born || (one.id < other.id ? -1 : 1);
+
+/** Lays pads on the desk, each in the place of its older self, and takes others off. The pad being read stays open. */
+function laid(desk: Desk, pads: readonly Pad[], gone: readonly Stamp[], clock: number): Desk {
+  const moved = new Set([...pads, ...gone].map(({ id }) => id));
+  const all = [...desk.pads.filter(({ id }) => !moved.has(id)), ...pads].sort(byAge);
+  const open = all.findIndex(({ id }) => id === desk.pads[desk.at]?.id);
+  return {
+    ...desk,
+    pads: all,
+    gone: [...desk.gone.filter(({ id }) => !moved.has(id)), ...gone],
+    at: open < 0 ? Math.min(desk.at, all.length - 1) : open,
+    clock,
+  };
+}
+
+/** Takes in what is newer than what lies here, pad by pad. When nothing is, the desk stays the object it was. */
+function taken(desk: Desk, news: News): Desk {
+  const here = new Map([...desk.pads, ...desk.gone].map((one) => [one.id, one]));
+  const isNews = (one: Stamp) => newer(one, here.get(one.id));
+  const [pads, gone] = [news.pads.filter(isNews), news.gone.filter(isNews)];
+  const clock = Math.max(desk.clock, news.highest);
+  return pads.length || gone.length || clock > desk.clock ? laid(desk, pads, gone, clock) : desk;
+}
 
 export function deskReducer(desk: Desk, act: Act): Desk {
   const pad = desk.pads[desk.at]!;
-  const change = (changes: Partial<Pad>): Desk => ({
-    ...desk,
-    pads: desk.pads.with(desk.at, { ...pad, untouched: false, ...changes }),
-  });
+  const now = { rev: desk.clock + 1, by: desk.tab };
+  /** For what only this tab needs to know. */
+  const note = (changes: Partial<Pad>): Desk => ({ ...desk, pads: desk.pads.with(desk.at, { ...pad, ...changes }) });
+  const change = (changes: Partial<Pad>): Desk => ({ ...note({ untouched: false, ...changes, ...now }), clock: now.rev });
   const rebuild = (draft: Draft) => (draft === pad.draft ? desk : change({ draft }));
   switch (act.do) {
     case 'choose':
       return act.at === desk.at || !desk.pads[act.at] ? desk : { ...desk, at: act.at };
     case 'write': {
-      // The first line is still being written by itself, and somebody has meanwhile written on this sheet elsewhere.
-      if (act.by === 'sample' && !pad.untouched) return desk;
       const { [act.field]: _before, ...rest } = pad.answers;
       const answers = act.answer ? { ...rest, [act.field]: act.answer } : rest;
-      return change({ answers, untouched: act.by === 'sample' });
+      if (act.by !== 'sample') return change({ answers });
+      // The first line writes itself, but never over what somebody has meanwhile written on this sheet in another tab.
+      return pad.untouched ? note({ answers }) : desk;
     }
     case 'leave':
-      return pad.left.includes(act.field) ? desk : change({ left: [...pad.left, act.field], untouched: pad.untouched });
+      return pad.left.includes(act.field) ? desk : note({ left: [...pad.left, act.field] });
     case 'try':
-      return pad.tried ? desk : change({ tried: true, untouched: pad.untouched });
+      return pad.tried ? desk : note({ tried: true });
     case 'tear':
       return change({ torn: true });
     case 'next':
@@ -85,131 +139,41 @@ export function deskReducer(desk: Desk, act: Act): Desk {
     case 'build':
       return rebuild(edit(pad.draft, act.edit));
     case 'settle':
-      return pad.draft.typing === null ? desk : rebuild(settle(pad.draft));
+      return pad.draft.typing === null ? desk : note({ draft: settle(pad.draft) });
     case 'undo':
       return rebuild(undo(pad.draft));
     case 'redo':
       return rebuild(redo(pad.draft));
     case 'open': {
-      // A full desk gives up its last pad. The studio says which, and offers it back.
-      const pads = [...desk.pads.slice(0, most - 1), { ...blank, draft: draftOf(act.form), number: 1 }];
-      return { pads, at: pads.length - 1 };
+      const id = `${desk.tab}-${now.rev}`;
+      // A full desk gives up its last pad. The studio says which, and offers it back. Two tabs that open a form at the same
+      // moment keep both, one too many, until the next is opened: better than taking away what somebody just laid down.
+      const leaving = desk.pads.slice(most - 1).map((one) => ({ id: one.id, ...now }));
+      const next = laid(desk, [{ ...blank, id, ...now, born: now.rev, draft: draftOf(act.form), number: 1 }], leaving, now.rev);
+      return { ...next, at: next.pads.findIndex((one) => one.id === id) };
     }
     case 'speak': {
-      const fresh = samplePads(act.lang);
+      const fresh = new Map(samplePads(act.lang).map((one) => [one.id, one]));
+      const speak = (one: Pad): Pad => {
+        const again = one.untouched && fresh.get(one.id);
+        return again ? { ...one, draft: again.draft, answers: again.answers } : one;
+      };
+      return { ...desk, pads: desk.pads.map(speak) };
+    }
+    case 'put': {
+      const kept = new Set(act.desk.pads.map(({ id }) => id));
+      const leaving = desk.pads.filter(({ id }) => !kept.has(id)).map(({ id }) => ({ id, ...now }));
       return {
-        ...desk,
-        pads: desk.pads.map((one, i) => (one.untouched && fresh[i] ? { ...fresh[i], left: one.left, tried: one.tried } : one)),
+        ...laid(
+          desk,
+          act.desk.pads.map((one) => ({ ...one, ...now })),
+          leaving,
+          now.rev,
+        ),
+        at: act.desk.at,
       };
     }
-    case 'put':
-      return act.desk;
-    case 'take': {
-      // A pad that says the same stays the object it was, with its undo and its marks.
-      const pads = act.desk.pads.map((one, i) => (same(kept(one), kept(desk.pads[i])) ? desk.pads[i]! : one));
-      return { pads, at: pads[desk.at] ? desk.at : 0 };
-    }
+    case 'take':
+      return taken(desk, act.news);
   }
-}
-
-/** Ids are renumbered by place, which is how `openSchema` will number them again. */
-function packed({ draft, answers }: Pad): Answers {
-  return Object.fromEntries(
-    draft.form.fields.flatMap((field, i) => {
-      const answer = shown(field, answers[field.id]);
-      // Only what will be read back: a tab that stored more than it reads would find its own text changed.
-      if (!answer || !readAnswer(answer)) return [];
-      const place = (id: string) => `o${field.options!.findIndex((option) => option.id === id) + 1}`;
-      const kept: Answer =
-        'pick' in answer ? { pick: place(answer.pick) } : 'picks' in answer ? { picks: answer.picks.map(place) } : answer;
-      return [[`f${i + 1}`, kept]];
-    }),
-  );
-}
-
-/** What is stored of a pad. Of an untouched sample only that it is one: it is drawn afresh, in the language of the page. */
-const kept = (pad: Pad | undefined) =>
-  pad &&
-  (pad.untouched
-    ? { untouched: true }
-    : {
-        schema: printJson(toJsonSchema(pad.draft.form)),
-        answers: packed(pad),
-        number: pad.number,
-        torn: pad.torn,
-        sample: pad.sample,
-      });
-const same = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other);
-
-export const packDesk = (desk: Desk): string => JSON.stringify({ pads: desk.pads.map(kept) });
-
-/** The pads in a stored text, unread, or null when it is not one. */
-function padsIn(text: string | null): unknown[] | null {
-  try {
-    const saved: unknown = JSON.parse(text ?? '');
-    return isRecord(saved) && Array.isArray(saved.pads) ? saved.pads.slice(0, most) : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * What to store when another tab may have stored something too. `base` is what this tab last saw there: only the pads it
- * has changed since are its own to write, and every other one stays as the other tab left it.
- */
-export function blend(base: string, mine: string, theirs: string | null): string {
-  const [was, ours, now] = [padsIn(base) ?? [], padsIn(mine) ?? [], padsIn(theirs)];
-  if (!now) return mine;
-  const pads = Array.from({ length: Math.max(ours.length, now.length) }, (_, i) => {
-    if (same(ours[i], was[i])) return [now[i]];
-    // Both tabs laid a new pad in the same place. There is room for the two of them.
-    return was[i] === undefined && !same(ours[i], now[i]) ? [ours[i], now[i]] : [ours[i]];
-  });
-  return JSON.stringify({ pads: pads.flat().filter(Boolean).slice(0, most) });
-}
-
-/** What was stored may be old, cut short or edited by hand. A pad that cannot be read is left out; no pads, no desk. */
-export function unpackDesk(text: string | null, lang: Lang): Desk | null {
-  const fresh = samplePads(lang);
-  const pads = (padsIn(text) ?? []).flatMap((pad, i): Pad[] => {
-    if (!isRecord(pad)) return [];
-    if (pad.untouched === true) return fresh[i] ? [fresh[i]] : [];
-    if (typeof pad.schema !== 'string') return [];
-    const opened = openSchema(pad.schema);
-    if (!opened.ok) return [];
-    const { number, torn, sample } = pad;
-    return [
-      {
-        ...blank,
-        draft: draftOf(opened.form),
-        answers: readAnswers(opened.form, pad.answers),
-        number: Number.isSafeInteger(number) && Number(number) > 0 ? Number(number) : 1,
-        torn: torn === true,
-        sample: sample === true,
-      },
-    ];
-  });
-  return pads.length ? { pads, at: 0 } : null;
-}
-
-function readAnswers(form: FormDefinition, saved: unknown): Answers {
-  if (!isRecord(saved)) return {};
-  return Object.fromEntries(
-    form.fields.flatMap((field) => {
-      const answer = readAnswer(Object.hasOwn(saved, field.id) ? saved[field.id] : undefined);
-      return answer ? [[field.id, answer]] : [];
-    }),
-  );
-}
-
-function readAnswer(saved: unknown): Answer | null {
-  if (!isRecord(saved)) return null;
-  const { text, pick, picks, yes, sign } = saved;
-  if (typeof text === 'string') return { text };
-  if (typeof pick === 'string') return { pick };
-  if (Array.isArray(picks)) return { picks: picks.filter((id) => typeof id === 'string') };
-  if (typeof yes === 'boolean') return { yes };
-  if (!isRecord(sign)) return null;
-  if (typeof sign.drawn === 'string') return breaks(shared.signature, sign) ? null : { sign: { drawn: sign.drawn } };
-  return typeof sign.typed === 'string' ? { sign: { typed: sign.typed } } : null;
 }

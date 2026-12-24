@@ -139,8 +139,9 @@ export function Stage(props: StageProps) {
                 tabIndex={-1}
                 aria-hidden
                 data-ready={complete || undefined}
-                onPointerDown={(e) => complete && e.button === 0 && props.tear(e.clientX)}
-                onClick={() => !complete && props.tear(null)}
+                // By hand only where the paper will follow the hand. Otherwise it is a button, and a scroll is not a press.
+                onPointerDown={(e) => complete && !calm() && e.button === 0 && props.tear(e.clientX)}
+                onClick={() => (!complete || calm()) && props.tear(null)}
               >
                 {t('Tear here', 'انزع من هنا')}
                 <Mark name="along" />
