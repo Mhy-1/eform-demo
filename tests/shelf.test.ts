@@ -123,6 +123,21 @@ test('starting over takes the opened forms off in every tab, and bringing the ol
   assert.deepEqual([take(other, text).pads.length, said(take(other, text), 0).reportedBy], [4, 'Huda Salem']);
 });
 
+test('hundreds of forms opened and taken off leave no trace, and never push out a pad that is still there', () => {
+  let desk = doing(freshDesk('en', 'f'), { do: 'choose', at: 2 }, write('f3', '0509876543'));
+  let text = stored(null, desk);
+  for (let i = 0; i < 700; i++) {
+    desk = doing(desk, open(`Form ${i}`));
+    text = stored(text, desk) ?? text;
+    if (i % 50 === 0) desk = load(text, 'f');
+  }
+  const kept = load(text, 'g');
+  assert.equal(kept.pads.length, most);
+  assert.deepEqual(said(kept, 2), { ...said(freshDesk('en'), 2), mobile: '0509876543' });
+  assert.equal(entries(text).filter(({ gone }) => gone).length, 100);
+  assert.equal(stored(text, desk), null, 'what was forgotten is not written again');
+});
+
 test('taking in another tab keeps the open pad open, and the undo of the pads that did not change', () => {
   const mine = doing(freshDesk('en', 'one'), open('Mine'), { do: 'build', edit: { do: 'add', kind: 'text' } });
   const theirs = doing(freshDesk('en', 'two'), open('Theirs'), { do: 'choose', at: 0 }, write('f9', 'Huda Salem'));

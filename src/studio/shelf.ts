@@ -32,7 +32,7 @@ function entriesIn(text: string | null): Map<string, Entry> {
     return entries;
   }
   if (!isRecord(saved) || !Array.isArray(saved.pads)) return entries;
-  for (const one of saved.pads.slice(0, 500)) {
+  for (const one of saved.pads) {
     if (isEntry(one) && newer(one, entries.get(one.id))) entries.set(one.id, one);
   }
   return entries;
@@ -58,7 +58,14 @@ export function stored(text: string | null, desk: Desk): string | null {
   ];
   if (!news.length) return null;
   for (const one of news) entries.set(one.id, one);
-  return JSON.stringify({ pads: [...entries.values()].sort((one, other) => (one.id < other.id ? -1 : 1)) });
+  const all = [...entries.values()];
+  // A mark only has to outlive the tabs that still hold its pad. The oldest go, or they would fill the storage for ever.
+  const marks = all.filter((one) => one.gone === true).sort((one, other) => (newer(one, other) ? -1 : 1));
+  const old = new Set(marks.slice(100));
+  const next = JSON.stringify({
+    pads: all.filter((one) => !old.has(one)).sort((one, other) => (one.id < other.id ? -1 : 1)),
+  });
+  return next === text ? null : next;
 }
 
 /** What was stored may be old, cut short or edited by hand. A pad that cannot be read is passed over, and only that one. */
