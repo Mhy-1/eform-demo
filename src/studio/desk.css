@@ -1,0 +1,514 @@
+/*
+ * The desk. Everything on it that is not paper is chalk on green, and there is as little of it as the work allows.
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+}
+:root {
+  --sans: Archivo, Beiruti, 'Helvetica Neue', Arial, sans-serif;
+  --chalk: #f6f3e8;
+  --chalk-2: #cfded4;
+  --line: rgb(246 243 232 / 0.2);
+  --side: 18.5rem;
+  color-scheme: light;
+}
+@media (min-width: 1700px) and (min-height: 960px) {
+  :root {
+    font-size: 112%;
+  }
+}
+@media (min-width: 1880px) and (min-height: 1040px) {
+  :root {
+    font-size: 122%;
+  }
+}
+body {
+  background: #0e3b2e;
+  font: 400 1rem/1.5 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+button,
+input,
+textarea,
+select {
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+}
+button {
+  border: 0;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+}
+button:disabled {
+  cursor: default;
+}
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.plain {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+}
+
+.desk {
+  position: relative;
+  display: grid;
+  grid-template: 'left stage' 1fr 'foot stage' auto / var(--side) minmax(0, 66rem);
+  justify-content: center;
+  column-gap: 3.25rem;
+  min-height: 100svh;
+  padding: 1.75rem 2rem 1.75rem 3.5rem;
+  overflow-x: clip;
+  color: var(--chalk);
+  background:
+    url('./felt.webp') 0 0 / 128px,
+    radial-gradient(75rem 56rem at 12% -8%, #2f7059, rgb(33 92 73 / 0.75) 26%, rgb(20 72 56 / 0) 70%),
+    radial-gradient(94rem 69rem at 40% 30%, #14493a, #0e3b2e 45%, #08281f);
+}
+.desk:dir(rtl) {
+  background:
+    url('./felt.webp') 0 0 / 128px,
+    radial-gradient(75rem 56rem at 88% -8%, #2f7059, rgb(33 92 73 / 0.75) 26%, rgb(20 72 56 / 0) 70%),
+    radial-gradient(94rem 69rem at 60% 30%, #14493a, #0e3b2e 45%, #08281f);
+}
+.desk :focus-visible {
+  outline: 2px solid var(--chalk);
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+.stage :focus-visible {
+  outline-color: #2141ad;
+}
+/* Taken there by the page, not by the visitor: nothing to operate, so nothing to point at. */
+.desk :is(h1, .on):focus {
+  outline: none;
+}
+.torn :focus-visible {
+  outline-color: var(--chalk);
+}
+.left {
+  grid-area: left;
+  position: sticky;
+  top: 1.75rem;
+  align-self: start;
+}
+.stage {
+  grid-area: stage;
+  position: relative;
+  z-index: 0;
+  min-width: 0;
+}
+.foot {
+  grid-area: foot;
+  position: sticky;
+  bottom: 1.75rem;
+  align-self: end;
+  padding-top: 1.5rem;
+}
+
+.top,
+.brand,
+.top nav {
+  display: flex;
+  align-items: center;
+}
+.top {
+  justify-content: space-between;
+  min-height: 2.75rem;
+}
+.brand {
+  gap: 0.625rem;
+  font-size: 1.0625rem;
+  font-weight: 640;
+}
+.top nav {
+  gap: 1.125rem;
+  color: var(--chalk-2);
+  font-size: 0.9375rem;
+}
+.top nav > *,
+.drawer button {
+  min-height: 2.75rem;
+  color: inherit;
+  text-decoration: none;
+}
+.top nav > a {
+  display: grid;
+  place-items: center;
+}
+.top nav > *:hover,
+.drawer button:hover {
+  color: var(--chalk);
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+}
+.top nav :lang(ar) {
+  font-size: 1.0625rem;
+}
+
+h1 {
+  max-width: 5em;
+  margin-top: clamp(0.75rem, 5.5svh, 4rem);
+  font-size: clamp(4.25rem, 11.4svh, 6.375rem);
+  font-weight: 650;
+  font-stretch: 86%;
+  line-height: 0.9;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+h1:lang(ar) {
+  font-size: 5rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0;
+}
+[data-torn] h1 {
+  font-size: 3.1875rem;
+  line-height: 1;
+}
+h1 > span {
+  display: block;
+  white-space: nowrap;
+}
+.lead {
+  margin-top: 1.375rem;
+  color: var(--chalk-2);
+  font-size: 1.0625rem;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.lead:lang(ar) {
+  font-size: 1.1875rem;
+}
+
+.pads {
+  margin-top: clamp(1rem, 4svh, 2.25rem);
+  border-top: 1px solid var(--line);
+}
+.pads label > span:first-of-type {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (min-width: 1240px) {
+  .pads {
+    max-height: max(9rem, calc(100svh - 41.5rem));
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line) transparent;
+  }
+}
+.pads label {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.375rem minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 0;
+  min-height: 2.875rem;
+  border-bottom: 1px solid var(--line);
+  color: var(--chalk-2);
+  cursor: pointer;
+}
+.pads input {
+  appearance: none;
+  width: 0.625rem;
+  height: 0.75rem;
+  border: 1px solid var(--chalk-2);
+  border-radius: 0;
+  cursor: inherit;
+}
+.pads label:hover,
+.pads label:has(:checked) {
+  color: var(--chalk);
+}
+.pads label:has(:checked) {
+  font-weight: 600;
+}
+.pads input:checked {
+  border-color: #fbf9f1;
+  background: #fbf9f1;
+  box-shadow:
+    2px 2px 0 #f8e68d,
+    4px 4px 0 #f5c1c8;
+}
+.pads input:checked:dir(rtl) {
+  box-shadow:
+    -2px 2px 0 #f8e68d,
+    -4px 4px 0 #f5c1c8;
+}
+.padNumber {
+  font:
+    400 0.75rem/1 'Martian Mono',
+    Beiruti,
+    monospace;
+  font-stretch: 75%;
+  letter-spacing: 0.05em;
+}
+
+.dock {
+  display: grid;
+  gap: 0.75rem;
+}
+.modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 3px;
+  border-radius: 0.5rem;
+  background: rgb(2 20 14 / 0.42);
+}
+.modes button {
+  min-height: 2.625rem;
+  border-radius: 0.3125rem;
+  color: var(--chalk-2);
+  font-weight: 500;
+}
+.modes button:hover {
+  color: var(--chalk);
+}
+.modes button[aria-pressed='true'] {
+  background: rgb(246 243 232 / 0.16);
+  color: var(--chalk);
+}
+.main {
+  min-height: 3.375rem;
+  border-radius: 0.5rem;
+  background: var(--chalk);
+  color: #14251f;
+  font-size: 1.0625rem;
+  font-weight: 640;
+  box-shadow:
+    0 1px 0 rgb(255 255 255 / 0.5) inset,
+    0 6px 14px rgb(2 16 11 / 0.32);
+}
+.main:hover {
+  background: #fff;
+}
+.main:active {
+  translate: 0 1px;
+}
+.main:disabled {
+  background: var(--chalk-2);
+}
+.undo {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+.undo button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  min-height: 3.375rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  font-weight: 500;
+}
+.undo button:hover:enabled {
+  border-color: var(--chalk-2);
+}
+.undo button:disabled {
+  color: rgb(195 212 201 / 0.55);
+}
+.state {
+  min-height: 1.5rem;
+  color: var(--chalk-2);
+  font-size: 0.9375rem;
+}
+.drawer {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 1.25rem;
+  margin-top: 0.25rem;
+  color: var(--chalk-2);
+  font-size: 0.875rem;
+}
+.said {
+  position: fixed;
+  z-index: 20;
+  bottom: 1.25rem;
+  left: 50%;
+  display: flex;
+  gap: 1rem;
+  width: max-content;
+  max-width: min(34rem, calc(100vw - 2rem));
+  padding: 0.6875rem 1.125rem;
+  border-radius: 0.5rem;
+  background: #0a1f18;
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.4);
+  font-size: 0.9375rem;
+  translate: -50% 0;
+}
+.said:empty {
+  padding: 0;
+}
+.printed {
+  display: none;
+}
+.tray,
+.pulled {
+  display: none;
+}
+
+/* Settings of one row, on the desk beside the sheet */
+
+.settings {
+  display: grid;
+  gap: 0.75rem;
+  max-height: calc(100svh - 19rem);
+  margin-top: clamp(0.5rem, 3svh, 1.75rem);
+  padding: 0.25rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+.settings h2 {
+  font-size: 1.75rem;
+  font-weight: 650;
+  font-stretch: 88%;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+.setting {
+  display: grid;
+  gap: 0.25rem;
+}
+.setting > span,
+.settings legend {
+  color: var(--chalk-2);
+  font-size: 0.875rem;
+}
+.settings legend {
+  margin-bottom: 0.25rem;
+  padding: 0;
+}
+.settings fieldset {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+}
+.settings select,
+.settings input:is([type='text'], [type='number']) {
+  width: 100%;
+  min-width: 0;
+  height: 2.625rem;
+  border: 1px solid var(--line);
+  border-radius: 0.375rem;
+  padding: 0 0.75rem;
+  background-color: rgb(2 20 14 / 0.42);
+}
+.settings select {
+  appearance: none;
+  padding-inline-end: 2rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' fill='none' stroke='%23c3d4c9' stroke-width='1.5' stroke-linecap='round'%3E%3Cpath d='M6 8.5l4 4 4-4'/%3E%3C/svg%3E");
+  background-position: right 0.5rem center;
+  background-repeat: no-repeat;
+}
+.settings select:dir(rtl) {
+  background-position: left 0.5rem center;
+}
+.settings option {
+  background: #0f3a2d;
+}
+.settings ::placeholder {
+  color: var(--chalk-2);
+  opacity: 0.85;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2rem;
+  cursor: pointer;
+}
+.check input {
+  width: 1.125rem;
+  height: 1.125rem;
+  accent-color: #f8e68d;
+}
+.limits > label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: calc(50% - 0.375rem);
+}
+.limits > label + label {
+  margin-inline-start: 0.75rem;
+}
+.options > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr 2.25rem;
+  gap: 0.375rem;
+  margin-bottom: 0.375rem;
+}
+.options > div button {
+  display: grid;
+  place-items: center;
+  color: var(--chalk-2);
+}
+.options > div button:disabled {
+  visibility: hidden;
+}
+.options > .plain {
+  min-height: 2rem;
+  font-size: 0.9375rem;
+}
+.when {
+  display: grid;
+  gap: 0.625rem;
+}
+.rowTools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  border-top: 1px solid var(--line);
+  padding-top: 0.5rem;
+}
+.rowTools button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 2.5rem;
+  font-size: 0.9375rem;
+}
+.rowTools button:disabled {
+  opacity: 0.45;
+}
+.rowTools button:hover:enabled {
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+}
+
+/* `?only=pad` puts the pad on the desk by itself, to be filmed or shown. It is torn at its own edge. */
+
+[data-only='pad'] {
+  .desk {
+    grid-template: 'stage' 1fr / minmax(0, 66rem);
+    padding-inline: 2rem;
+  }
+  .stage {
+    align-self: center;
+  }
+  .padBody {
+    margin-inline: auto;
+  }
+  .left,
+  .foot,
+  .tray,
+  .said,
+  .torn figcaption {
+    display: none;
+  }
+}

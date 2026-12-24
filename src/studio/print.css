@@ -1,0 +1,47 @@
+/* The white copy on A4. Lines are borders and inks are colours, so it prints the same with backgrounds switched off. */
+
+@page {
+  size: A4;
+  margin: 13mm 14mm;
+}
+@media print {
+  :root {
+    font-size: 13pt;
+  }
+  body,
+  .desk {
+    display: block;
+    min-height: 0;
+    padding: 0;
+    background: none;
+  }
+  .desk > :not(.printed) {
+    display: none !important;
+  }
+  .printed {
+    --label: 8.5rem;
+    --rule: rgb(27 43 37 / 0.55);
+    display: block;
+    print-color-adjust: exact;
+  }
+  .printed .sheetHead {
+    height: auto;
+    padding: 0 0.25rem 0.75rem;
+  }
+  .printed .sheetHead :is(h2, .second) {
+    white-space: normal;
+  }
+  .printed .sheetFoot,
+  .printed .copyName {
+    visibility: hidden;
+  }
+  .printed .row {
+    break-inside: avoid;
+    min-height: 3.25rem;
+    padding-inline: 0.25rem;
+  }
+  .printed .row[data-kind='long'],
+  .printed .row[data-kind='signature'] {
+    min-height: 6rem;
+  }
+}

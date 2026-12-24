@@ -1,10 +1,16 @@
-import React from 'react';
-import ReactDOM from 'react-dom/client';
-import App from './App';
-import './index.css';
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { Studio } from './studio/Studio';
+import './studio/studio.css';
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>,
+const asked = new URLSearchParams(location.search);
+const start = asked.get('lang') === 'ar' ? 'ar' : 'en';
+document.documentElement.lang = start;
+document.documentElement.dir = start === 'ar' ? 'rtl' : 'ltr';
+if (asked.get('only') === 'pad') document.documentElement.dataset.only = 'pad';
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <Studio start={start} />
+  </StrictMode>,
 );
