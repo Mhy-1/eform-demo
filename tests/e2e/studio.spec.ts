@@ -252,6 +252,32 @@ test.describe('without motion', () => {
     await expect(rule(page, 1).locator('.rule')).toHaveText('site: string 2..60');
   });
 
+  test('the settings of a row end above the controls, and scroll to their last button', async ({ page }) => {
+    for (const [width, height] of [
+      [1240, 700],
+      [1280, 720],
+      [1360, 850],
+      [1440, 900],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      for (const lang of ['en', 'ar']) {
+        await page.goto(`/?lang=${lang}`);
+        await page.locator('.modes button').nth(1).click();
+        await row(page, 4).locator('.grip').click();
+        const settings = (await page.locator('.settings').boundingBox())!;
+        const controls = (await page.locator('.modes').boundingBox())!;
+        expect(settings.y + settings.height, `${width} x ${height} ${lang}`).toBeLessThanOrEqual(controls.y - 16);
+        // Whatever has the keyboard comes out of the fade at the lower edge.
+        for (const control of await page.locator('.settings :is(select, input, button):visible').all()) {
+          await control.focus();
+          const box = (await control.boundingBox())!;
+          expect(box.y + box.height, `${width} x ${height} ${lang}`).toBeLessThanOrEqual(settings.y + settings.height - 23);
+        }
+        await page.locator('.rowTools button').last().click({ trial: true, timeout: 3000 });
+      }
+    }
+  });
+
   test('a row is dragged to its new place', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: 'Edit form' }).click();

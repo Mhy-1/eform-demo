@@ -97,6 +97,7 @@
     max-height: 48svh;
     margin: 0;
     padding: 1rem 1.25rem 1.25rem;
+    mask-image: none;
     border-radius: 0.75rem 0.75rem 0 0;
     background: #103d30;
     box-shadow: 0 -10px 34px rgb(0 0 0 / 0.42);
@@ -162,7 +163,7 @@
     min-height: 3rem;
   }
   .settings {
-    max-height: calc(100svh - 17rem);
+    max-height: calc(100svh - 20rem);
     margin-top: 0.25rem;
   }
 }
